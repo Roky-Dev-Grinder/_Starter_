@@ -7,7 +7,7 @@
   <style>
     body { font-family: system-ui, sans-serif; max-width: 720px; margin: 20px auto; padding: 0 12px; }
     video { width: 220px; border-radius: 8px; background: #111; display: block; margin: 8px 0; }
-    #log { border: 1px solid #ccc; padding: 12px; min-height: 180px; white-space: pre-wrap; margin: 10px 0; }
+    #log { border: 1px solid #ccc; padding: 12px; min-height: 180px; white-space: pre-wrap; margin: 10px 0; font-size: 14px; }
     input, button { padding: 8px 10px; margin: 4px 4px 4px 0; }
     #prompt, #apiKey { width: 95%; }
   </style>
@@ -21,175 +21,157 @@
     <button id="importBtn">Import DB (.json)</button>
     <input id="importFile" type="file" accept=".json,application/json" hidden />
   </div>
-
   <input id="apiKey" type="password" placeholder="Optional OpenRouter key (stays only in this tab)" />
   <video id="cam" autoplay playsinline muted></video>
-  <div id="log">Tap "1. Load AI &amp; Camera" to start.</div>
-
+  <div id="log">Ready. Tap "1. Load AI &amp; Camera" first.</div>
   <input id="prompt" placeholder="Ask anything..." />
   <div>
     <button id="sendBtn">Send (Local AI)</button>
     <button id="councilBtn">Deep Council (5 Models)</button>
   </div>
-
   <script type="module">
     const CDN_URL = 'https://' + 'cdn.jsdelivr.net' + '/npm/@litert-lm/core/+esm';
-    const { Engine } = await import(CDN_URL);
-
-    const COUNCIL_MODELS = [
+    const API_URL = 'https://' + 'openrouter.ai' + '/api/v1/chat/completions';
+    const MODELS = [
       'qwen/qwen3-235b-a22b',
       'deepseek/deepseek-r1',
       'google/gemini-2.5-flash',
       'anthropic/claude-sonnet-4',
       'openai/gpt-4o-mini',
     ];
-
     const logEl = document.getElementById('log');
-    const videoEl = document.getElementById('cam');
+    const camEl = document.getElementById('cam');
     const promptEl = document.getElementById('prompt');
-    const apiKeyEl = document.getElementById('apiKey');
+    const keyEl = document.getElementById('apiKey');
     const importFile = document.getElementById('importFile');
+    let conversation = null;
+    let db = null;
 
-    let conversation;
-    let db;
+    const say = (who, text) => { logEl.textContent += `\n${who}: ${text}`; };
 
-    function openMyDB() {
-      return new Promise((resolve, reject) => {
-        const req = indexedDB.open('MyOwnAIDB', 1);
-        req.onupgradeneeded = () => {
-          req.result.createObjectStore('memories', { keyPath: 'id', autoIncrement: true });
-        };
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error);
+    function getDB() {
+      if (db) return Promise.resolve(db);
+      return new Promise((res, rej) => {
+        const r = indexedDB.open('MyOwnAIDB', 1);
+        r.onupgradeneeded = () => r.result.createObjectStore('memories', { keyPath: 'id', autoIncrement: true });
+        r.onsuccess = () => { db = r.result; res(db); };
+        r.onerror = () => rej(r.error);
       });
     }
 
-    function saveMemory(role, text) {
-      const tx = db.transaction('memories', 'readwrite');
-      tx.objectStore('memories').add({ role, text, time: new Date().toISOString() });
+    async function save(role, text) {
+      const d = await getDB();
+      d.transaction('memories', 'readwrite').objectStore('memories').add({ role, text, time: new Date().toISOString() });
     }
 
-    function getAllMemories() {
-      return new Promise((resolve) => {
-        const tx = db.transaction('memories', 'readonly');
-        const req = tx.objectStore('memories').getAll();
-        req.onsuccess = () => resolve(req.result);
+    async function loadAll() {
+      const d = await getDB();
+      return new Promise((res, rej) => {
+        const r = d.transaction('memories', 'readonly').objectStore('memories').getAll();
+        r.onsuccess = () => res(r.result);
+        r.onerror = () => rej(r.error);
       });
-    }
-
-    function showLine(speaker, text) {
-      logEl.textContent += `\n${speaker}: ${text}`;
     }
 
     document.getElementById('startBtn').onclick = async () => {
-      db = await openMyDB();
-      logEl.textContent = 'Starting camera and loading Gemma 4 E2B...';
-      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-      videoEl.srcObject = stream;
-
-      const engine = await Engine.create({
-        model: 'hf://litert-community/gemma-4-E2B-it-litert-lm',
-        mainExecutorSettings: { maxNumTokens: 8192 },
-      });
-
-      conversation = await engine.createConversation({
-        preface: {
-          messages: [{ role: 'system', content: 'You are my personal assistant. Be clear and brief.' }],
-        },
-        sessionConfig: { maxOutputTokens: 1024 },
-      });
-
-      const past = await getAllMemories();
-      logEl.textContent = `Ready. Loaded ${past.length} saved records from MyOwnAIDB.`;
+      try {
+        await getDB();
+        say('System', 'Starting camera...');
+        try {
+          camEl.srcObject = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+        } catch (e) {
+          say('Camera note', e.message);
+        }
+        if (!navigator.gpu) return say('Error', 'WebGPU is not supported in this browser.');
+        say('System', 'Loading Gemma 4 E2B (~2.3 GB first time)...');
+        const { Engine } = await import(CDN_URL);
+        const engine = await Engine.create({
+          model: 'hf://litert-community/gemma-4-E2B-it-litert-lm',
+          mainExecutorSettings: { maxNumTokens: 8192 },
+        });
+        conversation = await engine.createConversation({
+          preface: { messages: [{ role: 'system', content: 'Be clear and brief.' }] },
+          sessionConfig: { maxOutputTokens: 1024 },
+        });
+        say('System', `Local AI ready! Saved memories: ${(await loadAll()).length}`);
+      } catch (e) {
+        say('Load Error', e.message || String(e));
+      }
     };
 
-    async function runTurn(useCouncil) {
-      const userText = promptEl.value.trim();
-      if (!userText || !conversation) return;
+    async function send(council) {
+      const q = promptEl.value.trim();
+      if (!q) return say('System', 'Type or speak a question first.');
       promptEl.value = '';
-      showLine('You', userText);
-      saveMemory('user', userText);
-
-      const recent = (await getAllMemories()).slice(-6)
-        .map((m) => `${m.role}: ${m.text}`)
-        .join('\n');
-
-      let finalPrompt = `Saved context:\n${recent}\n\nQuestion: ${userText}`;
-
-      if (useCouncil && apiKeyEl.value.trim()) {
-        const key = apiKeyEl.value.trim();
-        const apiUrl = 'https://' + 'openrouter.ai' + '/api/v1/chat/completions';
-        const settled = await Promise.allSettled(
-          COUNCIL_MODELS.map(async (model) => {
-            const res = await fetch(apiUrl, {
+      say('You', q);
+      await save('user', q);
+      try {
+        const recent = (await loadAll()).slice(-6).map((m) => `${m.role}: ${m.text}`).join('\n');
+        let drafts = '';
+        if (council) {
+          const key = keyEl.value.trim();
+          if (!key) return say('System', 'Paste an OpenRouter key first.');
+          const out = await Promise.allSettled(MODELS.map(async (model) => {
+            const res = await fetch(API_URL, {
               method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${key}`,
-              },
-              body: JSON.stringify({
-                model,
-                messages: [{ role: 'user', content: userText }],
-              }),
+              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+              body: JSON.stringify({ model, messages: [{ role: 'user', content: q }] }),
             });
             if (!res.ok) throw new Error(`${model}: HTTP ${res.status}`);
-            const data = await res.json();
-            return `[${model}]\n${data.choices[0].message.content}`;
-          })
-        );
-        const drafts = settled
-          .filter((r) => r.status === 'fulfilled')
-          .map((r) => r.value)
-          .join('\n\n');
-        if (drafts) {
-          finalPrompt = `Combine the best accurate points and remove contradictions.\n\n${finalPrompt}\n\n${drafts}`;
+            const j = await res.json();
+            return `[${model}]\n${j.choices[0].message.content}`;
+          }));
+          drafts = out.filter((x) => x.status === 'fulfilled').map((x) => x.value).join('\n\n');
+          const failed = out.filter((x) => x.status === 'rejected').map((x) => x.reason.message);
+          if (failed.length) say('Skipped models', failed.join(' | '));
         }
+        if (!conversation) {
+          if (drafts) {
+            say('AI Council', drafts);
+            await save('ai-council', drafts);
+          } else {
+            say('System', 'Tap "1. Load AI & Camera" first.');
+          }
+          return;
+        }
+        const msg = drafts
+          ? `Combine the best points:\n${recent}\nQuestion: ${q}\n${drafts}`
+          : `Context:\n${recent}\nQuestion: ${q}`;
+        const reply = (await conversation.sendMessage(msg)).content[0].text;
+        say(council ? 'AI Council' : 'AI', reply);
+        await save(council ? 'ai-council' : 'ai', reply);
+        speechSynthesis.speak(new SpeechSynthesisUtterance(reply));
+      } catch (e) {
+        say('Reply Error', e.message || String(e));
       }
-
-      const response = await conversation.sendMessage(finalPrompt);
-      const reply = response.content[0].text;
-      showLine(useCouncil ? 'AI Council' : 'AI', reply);
-      saveMemory(useCouncil ? 'ai-council' : 'ai', reply);
-      speechSynthesis.speak(new SpeechSynthesisUtterance(reply));
     }
 
-    document.getElementById('sendBtn').onclick = () => runTurn(false);
-    document.getElementById('councilBtn').onclick = () => runTurn(true);
-
+    document.getElementById('sendBtn').onclick = () => send(false);
+    document.getElementById('councilBtn').onclick = () => send(true);
     document.getElementById('voiceBtn').onclick = () => {
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SR) return alert('SpeechRecognition is not supported in this browser.');
+      if (!SR) return say('System', 'SpeechRecognition not supported.');
       const rec = new SR();
       rec.onresult = (e) => { promptEl.value = e.results[0][0].transcript; };
+      rec.onerror = (e) => say('Mic Error', e.error);
       rec.start();
     };
-
     document.getElementById('exportBtn').onclick = async () => {
-      if (!db) db = await openMyDB();
-      const data = await getAllMemories();
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const blob = new Blob([JSON.stringify(await loadAll(), null, 2)], { type: 'application/json' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
       a.download = 'my-ai-database.json';
       a.click();
     };
-
     document.getElementById('importBtn').onclick = () => importFile.click();
     importFile.onchange = async (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      if (!db) db = await openMyDB();
-      const records = JSON.parse(await file.text());
-      const tx = db.transaction('memories', 'readwrite');
-      const store = tx.objectStore('memories');
-      for (const item of records) {
-        const { id, ...entry } = item;
-        store.add(entry);
-      }
-      tx.oncomplete = () => {
-        showLine('System', `Imported ${records.length} memories into MyOwnAIDB.`);
-        importFile.value = '';
-      };
+      const f = e.target.files[0];
+      if (!f) return;
+      const items = JSON.parse(await f.text());
+      const d = await getDB();
+      const tx = d.transaction('memories', 'readwrite');
+      for (const { id, ...entry } of items) tx.objectStore('memories').add(entry);
+      tx.oncomplete = () => { say('System', `Imported ${items.length} memories.`); importFile.value = ''; };
     };
   </script>
 </body>
