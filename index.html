@@ -3,32 +3,280 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>My Own AI + Database</title>
+  <title>NEURAL CORE // My Own AI + Database</title>
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 20px auto; padding: 0 12px; }
-    video { width: 220px; border-radius: 8px; background: #111; display: block; margin: 8px 0; }
-    #log { border: 1px solid #ccc; padding: 12px; min-height: 180px; white-space: pre-wrap; margin: 10px 0; font-size: 14px; }
-    input, button { padding: 8px 10px; margin: 4px 4px 4px 0; }
-    #prompt, #apiKey { width: 95%; }
+    :root {
+      --bg: #050811;
+      --panel: rgba(10, 18, 36, 0.8);
+      --border: rgba(0, 240, 255, 0.28);
+      --cyan: #00f0ff;
+      --violet: #9b5cff;
+      --text: #e6f7ff;
+      --muted: #7aa2bd;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color: var(--text);
+      background:
+        radial-gradient(circle at 18% 15%, rgba(0, 240, 255, 0.14), transparent 36%),
+        radial-gradient(circle at 82% 85%, rgba(155, 92, 255, 0.16), transparent 40%),
+        var(--bg);
+      overflow-x: hidden;
+      padding: 20px 12px 48px;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      body, button, input { cursor: none; }
+    }
+
+    #fxCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .cursor-dot,
+    .cursor-ring {
+      position: fixed;
+      top: 0;
+      left: 0;
+      pointer-events: none;
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 9999;
+      opacity: 0;
+      transition: opacity 0.2s ease, width 0.16s ease, height 0.16s ease, border-color 0.16s ease;
+    }
+
+    .cursor-dot {
+      width: 7px;
+      height: 7px;
+      background: var(--cyan);
+      box-shadow: 0 0 12px var(--cyan), 0 0 24px var(--cyan);
+    }
+
+    .cursor-ring {
+      width: 34px;
+      height: 34px;
+      border: 1.5px solid rgba(0, 240, 255, 0.72);
+      box-shadow: 0 0 18px rgba(0, 240, 255, 0.25);
+    }
+
+    .cursor-ring.active {
+      width: 50px;
+      height: 50px;
+      border-color: var(--violet);
+    }
+
+    .shell {
+      position: relative;
+      z-index: 2;
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 22px;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      background: var(--panel);
+      backdrop-filter: blur(14px);
+      box-shadow: 0 0 40px rgba(0, 240, 255, 0.08), inset 0 0 24px rgba(0, 240, 255, 0.04);
+      animation: panelRise 0.55s ease both;
+    }
+
+    .shell::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 16px;
+      background: linear-gradient(transparent 50%, rgba(0, 240, 255, 0.025) 50%);
+      background-size: 100% 4px;
+      pointer-events: none;
+    }
+
+    @keyframes panelRise {
+      from { opacity: 0; transform: translateY(14px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .header, .brand, .row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .header { justify-content: space-between; margin-bottom: 14px; }
+    .row { margin: 10px 0; gap: 8px; }
+
+    .orb {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #fff, var(--cyan) 42%, var(--violet) 90%);
+      box-shadow: 0 0 18px var(--cyan), 0 0 34px rgba(155, 92, 255, 0.55);
+      animation: orbIdle 2.8s ease-in-out infinite;
+    }
+
+    .orb.thinking {
+      animation: orbThink 0.6s ease-in-out infinite alternate;
+    }
+
+    @keyframes orbIdle {
+      0%, 100% { transform: scale(0.95); opacity: 0.88; }
+      50% { transform: scale(1.07); opacity: 1; }
+    }
+
+    @keyframes orbThink {
+      from { transform: scale(0.92); box-shadow: 0 0 14px var(--cyan); }
+      to { transform: scale(1.18); box-shadow: 0 0 30px var(--violet), 0 0 50px var(--cyan); }
+    }
+
+    h2 {
+      margin: 0;
+      font-size: 18px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--cyan);
+      text-shadow: 0 0 12px rgba(0, 240, 255, 0.45);
+    }
+
+    .sub { font-size: 11px; color: var(--muted); letter-spacing: 0.08em; }
+
+    button {
+      background: rgba(0, 240, 255, 0.08);
+      color: var(--text);
+      border: 1px solid rgba(0, 240, 255, 0.42);
+      border-radius: 8px;
+      padding: 9px 13px;
+      font-family: inherit;
+      font-size: 12px;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      transition: transform 0.14s ease, box-shadow 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+    }
+
+    button:hover {
+      border-color: var(--cyan);
+      background: rgba(0, 240, 255, 0.16);
+      box-shadow: 0 0 16px rgba(0, 240, 255, 0.32);
+      transform: translateY(-1px);
+    }
+
+    button:active { transform: scale(0.97); }
+
+    button.primary {
+      border-color: var(--violet);
+      background: linear-gradient(135deg, rgba(0, 240, 255, 0.2), rgba(155, 92, 255, 0.26));
+    }
+
+    input {
+      width: 100%;
+      padding: 10px 12px;
+      margin: 6px 0;
+      border-radius: 8px;
+      border: 1px solid rgba(0, 240, 255, 0.28);
+      background: rgba(3, 8, 20, 0.86);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 13px;
+      outline: none;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    input:focus {
+      border-color: var(--cyan);
+      box-shadow: 0 0 14px rgba(0, 240, 255, 0.25);
+    }
+
+    video {
+      width: 220px;
+      border-radius: 10px;
+      border: 1px solid rgba(0, 240, 255, 0.35);
+      background: #02050c;
+      display: block;
+      margin: 10px 0;
+      box-shadow: 0 0 20px rgba(0, 240, 255, 0.12);
+    }
+
+    #log {
+      border: 1px solid rgba(0, 240, 255, 0.26);
+      border-radius: 10px;
+      background: rgba(2, 6, 16, 0.82);
+      padding: 12px;
+      min-height: 190px;
+      max-height: 360px;
+      overflow-y: auto;
+      font-size: 13px;
+      line-height: 1.5;
+      margin: 10px 0;
+    }
+
+    .entry {
+      margin-bottom: 8px;
+      padding: 6px 8px;
+      border-left: 2px solid var(--cyan);
+      background: rgba(0, 240, 255, 0.035);
+      white-space: pre-wrap;
+      animation: lineIn 0.2s ease both;
+    }
+
+    .entry.user {
+      border-left-color: var(--violet);
+      background: rgba(155, 92, 255, 0.07);
+    }
+
+    .entry .who { color: var(--cyan); font-weight: 700; margin-right: 6px; }
+    .entry.user .who { color: #c79bff; }
+
+    @keyframes lineIn {
+      from { opacity: 0; transform: translateX(-8px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
   </style>
 </head>
 <body>
-  <h2>My Own Local AI + Database</h2>
-  <div>
-    <button id="startBtn">1. Load AI &amp; Camera</button>
-    <button id="voiceBtn">Speak</button>
-    <button id="exportBtn">Export DB (.json)</button>
-    <button id="importBtn">Import DB (.json)</button>
-    <input id="importFile" type="file" accept=".json,application/json" hidden />
-  </div>
-  <input id="apiKey" type="password" placeholder="Optional OpenRouter key (stays only in this tab)" />
-  <video id="cam" autoplay playsinline muted></video>
-  <div id="log">Ready. Tap "1. Load AI &amp; Camera" first.</div>
-  <input id="prompt" placeholder="Ask anything..." />
-  <div>
-    <button id="sendBtn">Send (Local AI)</button>
-    <button id="councilBtn">Deep Council (5 Models)</button>
-  </div>
+  <canvas id="fxCanvas"></canvas>
+  <div class="cursor-dot" id="cursorDot"></div>
+  <div class="cursor-ring" id="cursorRing"></div>
+
+  <main class="shell">
+    <div class="header">
+      <div class="brand">
+        <div class="orb" id="orb"></div>
+        <div>
+          <h2>Neural Core AI</h2>
+          <div class="sub">LOCAL WEBGPU + INDEXEDDB + COUNCIL ROUTER</div>
+        </div>
+      </div>
+      <button id="sfxBtn" type="button">SFX: ON</button>
+    </div>
+
+    <div class="row">
+      <button id="startBtn" class="primary" type="button">1. Load AI &amp; Camera</button>
+      <button id="voiceBtn" type="button">Speak</button>
+      <button id="exportBtn" type="button">Export DB (.json)</button>
+      <button id="importBtn" type="button">Import DB (.json)</button>
+      <input id="importFile" type="file" accept=".json,application/json" hidden />
+    </div>
+
+    <input id="apiKey" type="password" placeholder="Optional OpenRouter key (stays only in this tab)" />
+    <video id="cam" autoplay playsinline muted></video>
+    <div id="log"></div>
+
+    <input id="prompt" placeholder="Enter command or speak (press Enter to send)..." />
+    <div class="row">
+      <button id="sendBtn" class="primary" type="button">Send (Local AI)</button>
+      <button id="councilBtn" type="button">Deep Council (5 Models)</button>
+    </div>
+  </main>
+
   <script type="module">
     const CDN_URL = 'https://' + 'cdn.jsdelivr.net' + '/npm/@litert-lm/core/+esm';
     const API_URL = 'https://' + 'openrouter.ai' + '/api/v1/chat/completions';
@@ -39,140 +287,288 @@
       'anthropic/claude-sonnet-4',
       'openai/gpt-4o-mini',
     ];
-    const logEl = document.getElementById('log');
-    const camEl = document.getElementById('cam');
-    const promptEl = document.getElementById('prompt');
-    const keyEl = document.getElementById('apiKey');
-    const importFile = document.getElementById('importFile');
+
+    const $ = (id) => document.getElementById(id);
+    const logEl = $('log');
+    const camEl = $('cam');
+    const promptEl = $('prompt');
+    const keyEl = $('apiKey');
+    const importFile = $('importFile');
+    const orbEl = $('orb');
+    const sfxBtn = $('sfxBtn');
+    const dot = $('cursorDot');
+    const ring = $('cursorRing');
+    const canvas = $('fxCanvas');
+    const ctx = canvas.getContext('2d');
+
     let conversation = null;
     let db = null;
+    let sfxEnabled = true;
+    let audioCtx = null;
 
-    const say = (who, text) => { logEl.textContent += `\n${who}: ${text}`; };
-
-    function getDB() {
-      if (db) return Promise.resolve(db);
-      return new Promise((res, rej) => {
-        const r = indexedDB.open('MyOwnAIDB', 1);
-        r.onupgradeneeded = () => r.result.createObjectStore('memories', { keyPath: 'id', autoIncrement: true });
-        r.onsuccess = () => { db = r.result; res(db); };
-        r.onerror = () => rej(r.error);
-      });
-    }
-
-    async function save(role, text) {
-      const d = await getDB();
-      d.transaction('memories', 'readwrite').objectStore('memories').add({ role, text, time: new Date().toISOString() });
-    }
-
-    async function loadAll() {
-      const d = await getDB();
-      return new Promise((res, rej) => {
-        const r = d.transaction('memories', 'readonly').objectStore('memories').getAll();
-        r.onsuccess = () => res(r.result);
-        r.onerror = () => rej(r.error);
-      });
-    }
-
-    document.getElementById('startBtn').onclick = async () => {
+    function playTone(type = 'click') {
+      if (!sfxEnabled) return;
       try {
-        await getDB();
-        say('System', 'Starting camera...');
-        try {
-          camEl.srcObject = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-        } catch (e) {
-          say('Camera note', e.message);
-        }
-        if (!navigator.gpu) return say('Error', 'WebGPU is not supported in this browser.');
-        say('System', 'Loading Gemma 4 E2B (~2.3 GB first time)...');
-        const { Engine } = await import(CDN_URL);
-        const engine = await Engine.create({
-          model: 'hf://litert-community/gemma-4-E2B-it-litert-lm',
-          mainExecutorSettings: { maxNumTokens: 8192 },
-        });
-        conversation = await engine.createConversation({
-          preface: { messages: [{ role: 'system', content: 'Be clear and brief.' }] },
-          sessionConfig: { maxOutputTokens: 1024 },
-        });
-        say('System', `Local AI ready! Saved memories: ${(await loadAll()).length}`);
-      } catch (e) {
-        say('Load Error', e.message || String(e));
-      }
-    };
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
 
-    async function send(council) {
-      const q = promptEl.value.trim();
-      if (!q) return say('System', 'Type or speak a question first.');
-      promptEl.value = '';
-      say('You', q);
-      await save('user', q);
-      try {
-        const recent = (await loadAll()).slice(-6).map((m) => `${m.role}: ${m.text}`).join('\n');
-        let drafts = '';
-        if (council) {
-          const key = keyEl.value.trim();
-          if (!key) return say('System', 'Paste an OpenRouter key first.');
-          const out = await Promise.allSettled(MODELS.map(async (model) => {
-            const res = await fetch(API_URL, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-              body: JSON.stringify({ model, messages: [{ role: 'user', content: q }] }),
-            });
-            if (!res.ok) throw new Error(`${model}: HTTP ${res.status}`);
-            const j = await res.json();
-            return `[${model}]\n${j.choices[0].message.content}`;
-          }));
-          drafts = out.filter((x) => x.status === 'fulfilled').map((x) => x.value).join('\n\n');
-          const failed = out.filter((x) => x.status === 'rejected').map((x) => x.reason.message);
-          if (failed.length) say('Skipped models', failed.join(' | '));
-        }
-        if (!conversation) {
-          if (drafts) {
-            say('AI Council', drafts);
-            await save('ai-council', drafts);
-          } else {
-            say('System', 'Tap "1. Load AI & Camera" first.');
-          }
-          return;
-        }
-        const msg = drafts
-          ? `Combine the best points:\n${recent}\nQuestion: ${q}\n${drafts}`
-          : `Context:\n${recent}\nQuestion: ${q}`;
-        const reply = (await conversation.sendMessage(msg)).content[0].text;
-        say(council ? 'AI Council' : 'AI', reply);
-        await save(council ? 'ai-council' : 'ai', reply);
-        speechSynthesis.speak(new SpeechSynthesisUtterance(reply));
-      } catch (e) {
-        say('Reply Error', e.message || String(e));
-      }
+        const cfg = {
+          hover: ['sine', 680, 920, 0.04, 0.018],
+          send: ['triangle', 320, 880, 0.14, 0.055],
+          reply: ['sine', 520, 780, 0.2, 0.05],
+          click: ['square', 460, 240, 0.06, 0.025],
+        }[type] || ['square', 460, 240, 0.06, 0.025];
+
+        osc.type = cfg[0];
+        osc.frequency.setValueAtTime(cfg[1], now);
+        osc.frequency.exponentialRampToValueAtTime(cfg[2], now + cfg[3]);
+        gain.gain.setValueAtTime(cfg[4], now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + cfg[3] + 0.01);
+        osc.start(now);
+        osc.stop(now + cfg[3] + 0.015);
+      } catch (_) {}
     }
 
-    document.getElementById('sendBtn').onclick = () => send(false);
-    document.getElementById('councilBtn').onclick = () => send(true);
-    document.getElementById('voiceBtn').onclick = () => {
-      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SR) return say('System', 'SpeechRecognition not supported.');
-      const rec = new SR();
-      rec.onresult = (e) => { promptEl.value = e.results[0][0].transcript; };
-      rec.onerror = (e) => say('Mic Error', e.error);
-      rec.start();
+    sfxBtn.onclick = () => {
+      sfxEnabled = !sfxEnabled;
+      sfxBtn.textContent = sfxEnabled ? 'SFX: ON' : 'SFX: OFF';
+      if (sfxEnabled) playTone('reply');
     };
-    document.getElementById('exportBtn').onclick = async () => {
-      const blob = new Blob([JSON.stringify(await loadAll(), null, 2)], { type: 'application/json' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'my-ai-database.json';
-      a.click();
-    };
-    document.getElementById('importBtn').onclick = () => importFile.click();
-    importFile.onchange = async (e) => {
-      const f = e.target.files[0];
-      if (!f) return;
-      const items = JSON.parse(await f.text());
-      const d = await getDB();
-      const tx = d.transaction('memories', 'readwrite');
-      for (const { id, ...entry } of items) tx.objectStore('memories').add(entry);
-      tx.oncomplete = () => { say('System', `Imported ${items.length} memories.`); importFile.value = ''; };
-    };
-  </script>
-</body>
-</html>
+
+    document.querySelectorAll('button').forEach((btn) => {
+btn.addEventListener('pointerenter', () => playTone('hover'));
+btn.addEventListener('click', () => playTone('click'));
+});
+const particles = [];
+let mx = window.innerWidth / 2;
+let my = window.innerHeight / 2;
+let rx = mx;
+let ry = my;
+let rafId = null;
+function resizeCanvas() {
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+}
+resizeCanvas();
+window.addEventListener('resize', resizeCanvas);
+function startLoop() {
+if (!rafId) rafId = requestAnimationFrame(animateFX);
+}
+function spawnParticles(x, y, count = 2) {
+for (let i = 0; i < count; i++) {
+particles.push({
+x,
+y,
+vx: (Math.random() - 0.5) * 2.2,
+vy: (Math.random() - 0.5) * 2.2,
+life: 1,
+size: Math.random() * 2.4 + 1.2,
+color: Math.random() > 0.4 ? '#00f0ff' : '#9b5cff',
+});
+}
+if (particles.length > 80) particles.splice(0, particles.length - 80);
+startLoop();
+}
+window.addEventListener('pointermove', (e) => {
+mx = e.clientX;
+my = e.clientY;
+if (e.pointerType === 'mouse') {
+dot.style.opacity = '1';
+ring.style.opacity = '1';
+dot.style.left = ${mx}px;
+dot.style.top = ${my}px;
+}
+spawnParticles(mx, my, 2);
+}, { passive: true });
+window.addEventListener('pointerdown', (e) => {
+ring.classList.add('active');
+spawnParticles(e.clientX, e.clientY, 10);
+}, { passive: true });
+window.addEventListener('pointerup', () => ring.classList.remove('active'), { passive: true });
+function animateFX() {
+rx += (mx - rx) * 0.18;
+ry += (my - ry) * 0.18;
+ring.style.left = ${rx}px;
+ring.style.top = ${ry}px;
+ctx.clearRect(0, 0, canvas.width, canvas.height);
+for (let i = particles.length - 1; i >= 0; i--) {
+const p = particles[i];
+p.x += p.vx;
+p.y += p.vy;
+p.life -= 0.03;
+if (p.life <= 0) {
+particles.splice(i, 1);
+continue;
+}
+ctx.globalAlpha = p.life;
+ctx.fillStyle = p.color;
+ctx.beginPath();
+ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+ctx.fill();
+}
+ctx.globalAlpha = 1;
+if (particles.length > 0 || Math.abs(mx - rx) > 0.25 || Math.abs(my - ry) > 0.25) {
+rafId = requestAnimationFrame(animateFX);
+} else {
+rafId = null;
+}
+}
+function say(who, text) {
+const row = document.createElement('div');
+row.className = who === 'You' ? 'entry user' : 'entry';
+const label = document.createElement('span');
+label.className = 'who';
+label.textContent = ${who}:;
+row.appendChild(label);
+row.appendChild(document.createTextNode(text));
+logEl.appendChild(row);
+logEl.scrollTop = logEl.scrollHeight;
+}
+say('System', 'Core online. Tap "1. Load AI & Camera" to initialize.');
+function getDB() {
+if (db) return Promise.resolve(db);
+return new Promise((res, rej) => {
+const r = indexedDB.open('MyOwnAIDB', 1);
+r.onupgradeneeded = () => r.result.createObjectStore('memories', { keyPath: 'id', autoIncrement: true });
+r.onsuccess = () => { db = r.result; res(db); };
+r.onerror = () => rej(r.error);
+});
+}
+async function save(role, text) {
+const d = await getDB();
+d.transaction('memories', 'readwrite').objectStore('memories').add({ role, text, time: new Date().toISOString() });
+}
+async function loadAll() {
+const d = await getDB();
+return new Promise((res, rej) => {
+const r = d.transaction('memories', 'readonly').objectStore('memories').getAll();
+r.onsuccess = () => res(r.result);
+r.onerror = () => rej(r.error);
+});
+}
+$('startBtn').onclick = async () => {
+orbEl.classList.add('thinking');
+try {
+await getDB();
+say('System', 'Starting camera...');
+try {
+camEl.srcObject = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+} catch (e) {
+say('Camera note', e.message);
+}
+if (!navigator.gpu) return say('Error', 'WebGPU is not supported in this browser.');
+say('System', 'Loading Gemma 4 E2B (~2.3 GB first time)...');
+const { Engine } = await import(CDN_URL);
+const engine = await Engine.create({
+model: 'hf://litert-community/gemma-4-E2B-it-litert-lm',
+mainExecutorSettings: { maxNumTokens: 8192 },
+});
+conversation = await engine.createConversation({
+preface: { messages: [{ role: 'system', content: 'Be clear and brief.' }] },
+sessionConfig: { maxOutputTokens: 1024 },
+});
+playTone('reply');
+say('System', Local AI ready! Saved memories: ${(await loadAll()).length});
+} catch (e) {
+say('Load Error', e.message || String(e));
+} finally {
+orbEl.classList.remove('thinking');
+}
+};
+async function send(council) {
+const q = promptEl.value.trim();
+if (!q) return say('System', 'Type or speak a question first.');
+promptEl.value = '';
+playTone('send');
+say('You', q);
+await save('user', q);
+orbEl.classList.add('thinking');
+try {
+const recent = (await loadAll()).slice(-6).map((m) => ${m.role}: ${m.text}).join('\n');
+let drafts = '';
+if (council) {
+const key = keyEl.value.trim();
+if (!key) return say('System', 'Paste an OpenRouter key first.');
+const out = await Promise.allSettled(MODELS.map(async (model) => {
+const res = await fetch(API_URL, {
+method: 'POST',
+headers: { 'Content-Type': 'application/json', Authorization: Bearer ${key} },
+body: JSON.stringify({ model, messages: [{ role: 'user', content: q }] }),
+});
+if (!res.ok) throw new Error(${model}: HTTP ${res.status});
+const j = await res.json();
+return [${model}]\n${j.choices[0].message.content};
+}));
+drafts = out.filter((x) => x.status === 'fulfilled').map((x) => x.value).join('\n\n');
+const failed = out.filter((x) => x.status === 'rejected').map((x) => x.reason.message);
+if (failed.length) say('Skipped models', failed.join(' | '));
+}
+if (!conversation) {
+if (drafts) {
+playTone('reply');
+say('AI Council', drafts);
+await save('ai-council', drafts);
+} else {
+say('System', 'Tap "1. Load AI & Camera" first.');
+}
+return;
+}
+const msg = drafts
+? Combine the best points:\n${recent}\nQuestion: ${q}\n${drafts}
+: Context:\n${recent}\nQuestion: ${q};
+const reply = (await conversation.sendMessage(msg)).content[0].text;
+playTone('reply');
+say(council ? 'AI Council' : 'AI', reply);
+await save(council ? 'ai-council' : 'ai', reply);
+speechSynthesis.speak(new SpeechSynthesisUtterance(reply));
+} catch (e) {
+say('Reply Error', e.message || String(e));
+} finally {
+orbEl.classList.remove('thinking');
+}
+}
+$('sendBtn').onclick = () => send(false);
+$('councilBtn').onclick = () => send(true);
+promptEl.addEventListener('keydown', (e) => {
+if (e.key === 'Enter') send(false);
+});
+$('voiceBtn').onclick = () => {
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (!SR) return say('System', 'SpeechRecognition not supported.');
+const rec = new SR();
+rec.onresult = (e) => { promptEl.value = e.results[0][0].transcript; };
+rec.onerror = (e) => say('Mic Error', e.error);
+rec.start();
+};
+$('exportBtn').onclick = async () => {
+const blob = new Blob([JSON.stringify(await loadAll(), null, 2)], { type: 'application/json' });
+const url = URL.createObjectURL(blob);
+const a = document.createElement('a');
+a.href = url;
+a.download = 'my-ai-database.json';
+a.click();
+setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+$('importBtn').onclick = () => importFile.click();
+importFile.onchange = async (e) => {
+const f = e.target.files[0];
+if (!f) return;
+try {
+const items = JSON.parse(await f.text());
+const d = await getDB();
+const tx = d.transaction('memories', 'readwrite');
+for (const { id, ...entry } of items) tx.objectStore('memories').add(entry);
+tx.oncomplete = () => {
+playTone('reply');
+say('System', Imported ${items.length} memories.);
+importFile.value = '';
+};
+} catch (err) {
+say('Import Error', err.message || String(err));
+}
+};
